@@ -1,7 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { google } from "googleapis";
-import { getServerEnv } from "@/lib/env";
 import { generateEventId } from "@/lib/security/booking-security";
 import type { BookingRecord, BookingStatus, BookingTimelineEvent } from "@/types/booking";
 
@@ -16,25 +15,18 @@ interface LocalStore {
   timeline: BookingTimelineEvent[];
 }
 
-function isGoogleSheetsConfigured(): boolean {
-  const env = getServerEnv();
+let memoryStoreFallback: LocalStore = { bookings: [], timeline: [] };
+
+export function isGoogleSheetsConfigured(): boolean {
   return Boolean(
-    env.GOOGLE_SHEETS_SPREADSHEET_ID &&
-      env.GOOGLE_SERVICE_ACCOUNT_EMAIL &&
-      env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY
+    process.env.GOOGLE_SHEETS_SPREADSHEET_ID?.trim() &&
+      process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL?.trim() &&
+      process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY?.trim()
   );
 }
 
 function shouldUseLocalStore(): boolean {
-  if (isGoogleSheetsConfigured()) {
-    return false;
-  }
-  if (process.env.NODE_ENV === "production") {
-    throw new Error(
-      "Google Sheets is not configured. Set GOOGLE_SHEETS_SPREADSHEET_ID, GOOGLE_SERVICE_ACCOUNT_EMAIL, and GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY in production."
-    );
-  }
-  return true;
+  return !isGoogleSheetsConfigured();
 }
 
 async function getSheetsClient() {
@@ -69,15 +61,22 @@ async function withRetry<T>(fn: () => Promise<T>, retries = 2): Promise<T> {
 async function readLocalStore(): Promise<LocalStore> {
   try {
     const raw = await fs.readFile(LOCAL_DATA_FILE, "utf-8");
-    return JSON.parse(raw) as LocalStore;
+    const parsed = JSON.parse(raw) as LocalStore;
+    memoryStoreFallback = parsed;
+    return parsed;
   } catch {
-    return { bookings: [], timeline: [] };
+    return memoryStoreFallback;
   }
 }
 
 async function writeLocalStore(store: LocalStore): Promise<void> {
-  await fs.mkdir(LOCAL_DATA_DIR, { recursive: true });
-  await fs.writeFile(LOCAL_DATA_FILE, JSON.stringify(store, null, 2), "utf-8");
+  memoryStoreFallback = store;
+  try {
+    await fs.mkdir(LOCAL_DATA_DIR, { recursive: true });
+    await fs.writeFile(LOCAL_DATA_FILE, JSON.stringify(store, null, 2), "utf-8");
+  } catch {
+    // Serverless read-only filesystem fallback uses in-memory store
+  }
 }
 
 function rowToBooking(row: string[]): BookingRecord {

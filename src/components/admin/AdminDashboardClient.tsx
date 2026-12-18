@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
+  AlertTriangle,
   ArrowUpRight,
   CalendarPlus,
   CheckCircle2,
@@ -26,7 +27,13 @@ const STATUS_PROGRESS: Record<BookingStatus, { pct: number; color: string }> = {
   Cancelled: { pct: 100, color: "bg-rose-400" },
 };
 
-export function AdminDashboardClient({ bookings }: { bookings: AdminBookingView[] }) {
+export function AdminDashboardClient({
+  bookings,
+  storageWarning = null,
+}: {
+  bookings: AdminBookingView[];
+  storageWarning?: "not_configured" | "connection_error" | null;
+}) {
   const { locale, t, pick } = useI18n();
   const [tab, setTab] = useState<"all" | "pending" | "active" | "completed">("all");
 
@@ -75,6 +82,39 @@ export function AdminDashboardClient({ bookings }: { bookings: AdminBookingView[
 
   return (
     <div className="space-y-6">
+      {storageWarning && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+          <div>
+            <p className="font-bold">
+              {storageWarning === "not_configured"
+                ? pick({
+                    bn: "Google Sheets কনফিগার করা হয়নি (অস্থায়ী ইন-মেমরি মোড চালু)",
+                    en: "Google Sheets is not configured (Temporary In-Memory Mode)",
+                  })
+                : pick({
+                    bn: "Google Sheets-এর সাথে সংযোগ করতে সমস্যা হয়েছে",
+                    en: "Unable to connect to Google Sheets",
+                  })}
+            </p>
+            <p className="mt-1 leading-relaxed opacity-90">
+              {storageWarning === "not_configured"
+                ? pick({
+                    bn: "Vercel Environment Variables-এ GOOGLE_SHEETS_SPREADSHEET_ID, GOOGLE_SERVICE_ACCOUNT_EMAIL এবং GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY সেট করলে বুকিং ডেটা স্থায়ীভাবে সংরক্ষিত হবে।",
+                    en: "Set GOOGLE_SHEETS_SPREADSHEET_ID, GOOGLE_SERVICE_ACCOUNT_EMAIL, and GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY in Vercel Environment Variables to persist booking data.",
+                  })
+                : pick({
+                    bn: "দয়া করে Google Sheet-এর সার্ভিস অ্যাকাউন্ট পারমিশন (Editor), ট্যাবের নাম (Bookings/BookingTimeline) এবং প্রাইভেট কী যাচাই করুন।",
+                    en: "Please verify the Google Sheet Editor permission for the service account, tab names (Bookings/BookingTimeline), and private key format.",
+                  })}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* 4 Pillio-style Top Metric Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {metricCards.map((card, idx) => {

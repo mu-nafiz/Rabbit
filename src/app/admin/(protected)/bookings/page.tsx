@@ -17,7 +17,12 @@ export default async function AdminBookingsPage({
 
   const sp = await searchParams;
   const page = Number(sp.page || "1") || 1;
-  const result = await listBookingsPaginated(page, 50);
+  let result = { items: [] as Awaited<ReturnType<typeof listBookingsPaginated>>["items"], page: 1, totalPages: 1, total: 0 };
+  try {
+    result = await listBookingsPaginated(page, 50);
+  } catch {
+    // Graceful fallback when storage is unavailable
+  }
 
   return (
     <AdminShell adminEmail={session.user.email}>
